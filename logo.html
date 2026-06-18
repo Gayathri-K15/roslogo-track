@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Rosversity Logo</title>
+<style>
+* { box-sizing: border-box; }
+html, body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+canvas {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  aspect-ratio: 1 / 1;
+}
+</style>
+</head>
+<body>
+<canvas id="c" width="400" height="400"></canvas>
+<script>
+// =================== STATE ===================
+const STATE = {
+  geometry:{radius:160, thickness:24, gridScale:0.85},
+  spectral:{hue:210, aura:0.45, speed:0.8, t:0},
+  hilbert:{order:3, shift:0.5}
+};
+const MODES = [];
+
+// =================== HILBERT CURVE ===================
+function hilbertPoints(order){
+  const pts=[];
+  function f(x,y,xi,xj,yi,yj,n){
+    if(n<=0){pts.push({x:x+(xi+yi)/2, y:y+(xj+yj)/2}); return;}
+    f(x,y,yi/2,yj/2,xi/2,xj/2,n-1);
+    f(x+xi/2,y+xj/2,xi/2,xj/2,yi/2,yj/2,n-1);
+    f(x+xi/2+yi/2,y+xj/2+yj/2,xi/2,xj/2,yi/2,yj/2,n-1);
+    f(x+xi/2+yi,y+xj/2+yj,-yi/2,-yj/2,-xi/2,-xj/2,n-1);
+  }
+  f(0,0,1,0,0,1,order);
+  return pts;
+}
+
+// =================== RENDER ===================
+const canvas = document.getElementById("c");
+const ctx = canvas.getContext("2d");
+
+function draw(){
+  const W=canvas.width, H=canvas.height;
+  const cx=W/2, cy=H/2;
+  const r  = STATE.geometry.radius * 0.93;
+  const t  = STATE.geometry.thickness * 0.93;
+  const innerR = r - t/2 - 1;
+
+  // Background
+  ctx.clearRect(0,0,W,H);
+
+  // Outer glow bloom
+  for(let g=4;g>=1;g--){
+    ctx.strokeStyle=`hsla(225,100%,58%,${0.06*(5-g)})`;
+    ctx.lineWidth=t+g*18;
+    ctx.beginPath(); ctx.arc(cx,cy,r,0,Math.PI*2); ctx.stroke();
+  }
+
+  // Main ring
+  ctx.shadowColor="hsla(225,100%,65%,1)";
+  ctx.shadowBlur=30;
+  ctx.strokeStyle="hsl(225,100%,55%)";
+  ctx.lineWidth=t;
+  ctx.beginPath(); ctx.arc(cx,cy,r,0,Math.PI*2); ctx.stroke();
+  ctx.shadowBlur=0;
+
+  // Inner edge highlight
+  ctx.strokeStyle="hsla(230,100%,80%,0.4)";
+  ctx.lineWidth=2;
+  ctx.beginPath(); ctx.arc(cx,cy,r-t/2+1,0,Math.PI*2); ctx.stroke();
+
+  // Dark fill inside ring
+  ctx.beginPath(); ctx.arc(cx,cy,innerR,0,Math.PI*2);
+  ctx.fillStyle="#050b14"; ctx.fill();
+
+  // Hilbert curve
+  const pts=hilbertPoints(STATE.hilbert.order);
+  ctx.beginPath();
+  pts.forEach((p,i)=>{
+    const dist=(MODES[0]?.data?.[2]||0.3)*20;
+    const x=cx+(p.x-0.5)*innerR*1.65+Math.sin(i+STATE.spectral.t)*dist;
+    const y=cy+(p.y-0.5)*innerR*1.65+Math.cos(i+STATE.spectral.t)*dist;
+    i?ctx.lineTo(x,y):ctx.moveTo(x,y);
+  });
+  ctx.strokeStyle="hsla(220,70%,80%,0.50)";
+  ctx.lineWidth=1.2; ctx.stroke();
+
+  // 3×3 Sphere Grid
+  const sphereHues=[195,270,310, 140,190,270, 120,185,250];
+  const gs=innerR*0.56*STATE.geometry.gridScale;
+
+  for(let i=0;i<9;i++){
+    const col=i%3, row=Math.floor(i/3);
+    const dx=cx+(col-1)*gs, dy=cy+(row-1)*gs;
+    const dotR=12+1.5*Math.sin(STATE.spectral.t*1.4+i*0.9);
+    const hue=sphereHues[i];
+    const pulse=0.85+0.15*Math.sin(STATE.spectral.t*1.5+i*0.9);
+
+    // Bloom glow
+    const bloomR=dotR*3.0;
+    const gBloom=ctx.createRadialGradient(dx,dy,0,dx,dy,bloomR);
+    gBloom.addColorStop(0,`hsla(${hue},90%,65%,${0.4*pulse})`);
+    gBloom.addColorStop(0.4,`hsla(${hue},85%,50%,${0.15*pulse})`);
+    gBloom.addColorStop(1,`hsla(${hue},80%,40%,0)`);
+    ctx.fillStyle=gBloom;
+    ctx.beginPath(); ctx.arc(dx,dy,bloomR,0,Math.PI*2); ctx.fill();
+
+    // 3D sphere
+    const hx=dx-dotR*0.32, hy=dy-dotR*0.34;
+    const gSphere=ctx.createRadialGradient(hx,hy,dotR*0.04,dx,dy,dotR);
+    gSphere.addColorStop(0,  `hsl(${hue},65%,95%)`);
+    gSphere.addColorStop(0.18,`hsl(${hue},80%,80%)`);
+    gSphere.addColorStop(0.5, `hsl(${hue},90%,55%)`);
+    gSphere.addColorStop(0.82,`hsl(${(hue+18)%360},85%,36%)`);
+    gSphere.addColorStop(1,   `hsl(${(hue+28)%360},80%,20%)`);
+    ctx.fillStyle=gSphere;
+    ctx.beginPath(); ctx.arc(dx,dy,dotR,0,Math.PI*2); ctx.fill();
+
+    // Rim light
+    const rimG=ctx.createRadialGradient(dx+dotR*0.48,dy+dotR*0.48,0,dx,dy,dotR);
+    rimG.addColorStop(0,`hsla(${(hue+160)%360},80%,72%,0.2)`);
+    rimG.addColorStop(1,`hsla(${hue},60%,40%,0)`);
+    ctx.fillStyle=rimG;
+    ctx.beginPath(); ctx.arc(dx,dy,dotR,0,Math.PI*2); ctx.fill();
+
+    // Specular highlights
+    ctx.fillStyle="rgba(255,255,255,0.75)";
+    ctx.beginPath(); ctx.arc(dx-dotR*0.3,dy-dotR*0.32,dotR*0.19,0,Math.PI*2); ctx.fill();
+
+    ctx.fillStyle="rgba(255,255,255,0.32)";
+    ctx.beginPath(); ctx.arc(dx-dotR*0.12,dy-dotR*0.45,dotR*0.09,0,Math.PI*2); ctx.fill();
+  }
+
+  // Update time
+  STATE.spectral.t += 0.02*STATE.spectral.speed;
+  requestAnimationFrame(draw);
+}
+
+// Start animation
+draw();
+</script>
+</body>
+</html>
